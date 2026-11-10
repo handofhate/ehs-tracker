@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildPaymentRows, cashDue, maxAdvanceApplication, paymentPlan, splitAllocation } = require('./employee-payment-domain');
+const { buildPaymentRows, cashDue, maxAdvanceApplication, paymentPlan, selectedAdvanceLimit, splitAllocation } = require('./employee-payment-domain');
 
 const calcJob = job => ({ empBalance: job.current, potentialEmpBalance: job.potential });
 const calcHW = item => ({ empBalance: item.current, potentialEmpBalance: item.potential });
@@ -59,6 +59,12 @@ test('limits an advance application to the amount of selected work not covered b
   assert.equal(maxAdvanceApplication(400, 507.21, 407.21), 100);
   assert.equal(maxAdvanceApplication(400, 507.21, 0), 400);
   assert.equal(maxAdvanceApplication(400, 507.21, 600), 0);
+});
+
+test('does not apply an existing advance unless explicitly enabled', () => {
+  assert.equal(selectedAdvanceLimit({ enabled: false, available: 1800, requested: 1800 }), 0);
+  assert.equal(selectedAdvanceLimit({ enabled: true, available: 1800, requested: 500 }), 500);
+  assert.equal(selectedAdvanceLimit({ enabled: true, available: 300, requested: 500 }), 300);
 });
 
 test('splits an over-balance payment into owed and advance records', () => {

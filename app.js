@@ -2735,13 +2735,15 @@ function fillSplitPayMax() {
   const available = _employeeAdvanceBalance(splitPayEmployeeId);
   const explicitAdvance = _splitPayAdvanceEnabled();
   const existingTotal = Math.max(0, parseFloat(document.getElementById('sp_total')?.value) || 0);
-  const requestedAdvance = explicitAdvance ? _splitPayAdvanceRequested() : available;
-  const advanceToApply = _roundMoney(Math.min(
+  const requestedAdvance = _splitPayAdvanceRequested();
+  const advanceLimit = V2_EMPLOYEE_PAYMENT.selectedAdvanceLimit({
+    enabled: explicitAdvance,
     available,
-    requestedAdvance,
-    explicitAdvance
-      ? V2_EMPLOYEE_PAYMENT.maxAdvanceApplication(available, grossOwed, existingTotal, _roundMoney)
-      : grossOwed
+    requested: requestedAdvance
+  }, _roundMoney);
+  const advanceToApply = _roundMoney(Math.min(
+    advanceLimit,
+    V2_EMPLOYEE_PAYMENT.maxAdvanceApplication(available, grossOwed, existingTotal, _roundMoney)
   ));
   const maxCash = _roundMoney(Math.max(0, grossOwed - advanceToApply));
   const cashTarget = existingTotal > 0.005 ? Math.min(existingTotal, maxCash) : maxCash;
@@ -2952,8 +2954,11 @@ function updateSplitTotals() {
     <span>Remaining <strong style="color:${remColor}">${fmt(remaining)}</strong></span>`;
   const advanceAvailable = _employeeAdvanceBalance(splitPayEmployeeId);
   const explicitAdvance = _splitPayAdvanceEnabled();
-  const requestedAdvance = explicitAdvance ? _splitPayAdvanceRequested() : advanceAvailable;
-  const advanceLimit = explicitAdvance ? requestedAdvance : advanceAvailable;
+  const advanceLimit = V2_EMPLOYEE_PAYMENT.selectedAdvanceLimit({
+    enabled: explicitAdvance,
+    available: advanceAvailable,
+    requested: _splitPayAdvanceRequested()
+  }, _roundMoney);
   const { advanceApplied, netCashDue } = V2_EMPLOYEE_PAYMENT.cashDue(grossSelected, advanceLimit, advanceApplicationCapacity, _roundMoney);
   const maxForSelection = _roundMoney(Math.min(advanceAvailable, advanceApplicationCapacity));
   const advanceHint = document.getElementById('sp_applyAdvanceHint');
@@ -3049,6 +3054,11 @@ async function saveSplitPay() {
   const standaloneAdvance = document.getElementById('sp_standaloneAdvance')?.checked === true;
   const explicitAdvance = _splitPayAdvanceEnabled();
   const requestedAdvance = explicitAdvance ? _splitPayAdvanceRequested() : 0;
+  const advanceLimit = V2_EMPLOYEE_PAYMENT.selectedAdvanceLimit({
+    enabled: explicitAdvance,
+    available: _employeeAdvanceBalance(splitPayEmployeeId),
+    requested: requestedAdvance
+  }, _roundMoney);
   if (standaloneAdvance) {
     if (total <= 0.005) { showAlert('A standalone advance must be a positive amount.'); return; }
     const splitEventId = uid();
@@ -3110,7 +3120,7 @@ async function saveSplitPay() {
   });
   const { netCashDue } = V2_EMPLOYEE_PAYMENT.cashDue(
     grossSelected,
-    explicitAdvance ? requestedAdvance : _employeeAdvanceBalance(splitPayEmployeeId),
+    advanceLimit,
     advanceApplicationCapacity,
     _roundMoney
   );
@@ -3153,7 +3163,7 @@ async function saveSplitPay() {
         available: Math.max(0, entry.owed - Math.max(0, entry.amount))
       }));
     const advanceTargets = V2_EMPLOYEE_ADVANCE.allocateToSources(
-      explicitAdvance ? requestedAdvance : _employeeAdvanceBalance(splitPayEmployeeId),
+      advanceLimit,
       advanceRequests,
       _roundMoney
     );

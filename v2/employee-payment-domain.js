@@ -78,6 +78,14 @@
     return moneyRound(Math.min(availableAdvance, remainingGross));
   }
 
+  function selectedAdvanceLimit({ enabled = false, available = 0, requested = 0 } = {}, moneyRound = roundMoney) {
+    if (!enabled) return 0;
+    return moneyRound(Math.min(
+      Math.max(0, Number(available || 0)),
+      Math.max(0, Number(requested || 0))
+    ));
+  }
+
   function splitAllocation(amount, owed, payType, moneyRound = roundMoney) {
     const payment = Number(amount || 0);
     const balance = Math.max(0, Number(owed || 0));
@@ -94,6 +102,7 @@
     buildPaymentRows,
     cashDue,
     maxAdvanceApplication,
+    selectedAdvanceLimit,
     paymentPlan,
     splitAllocation
   });
