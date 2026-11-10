@@ -446,38 +446,11 @@ function _showUndoToast(msg) {
   setTimeout(() => t.classList.remove('show'), 2800);
 }
 
-async function _runWilliamsAdvanceRepair() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('williamsRepair') !== '20261110') return;
-
-  const paymentId = '10878a2d-2289-4a49-b0f7-ee435cdd271c';
-  const payment = (state.splitPayments || []).find(item => item.id === paymentId);
-  if (!payment || Number(payment.total) !== 500 || Number(payment.advanceApplied) !== 1800) {
-    console.warn('Williams repair skipped: expected payment state not found.');
-    return;
-  }
-
-  const applications = Array.isArray(payment.advanceApplications) ? payment.advanceApplications : [];
-  const affectedAdvanceIds = new Set(applications.map(item => item.employeeAdvanceId).filter(Boolean));
-  payment.advanceApplications = [];
-  payment.advanceApplied = 0;
-  payment.grossSettled = _roundMoney(payment.total);
-  payment.mode = 'split';
-  payment.paymentMode = 'owed';
-  (state.employeeAdvances || []).forEach(advance => {
-    if (!affectedAdvanceIds.has(advance.id)) return;
-    advance.applications = (advance.applications || []).filter(item => item.splitEventId !== paymentId);
-  });
-
-  await save({ actionLabel: 'Repair Williams advance application' });
-  window.history.replaceState({}, '', window.location.pathname);
-}
-
 function load() {
   // Check for old localStorage data to migrate on first run
   const legacy = PREVIEW_MODE ? null : _storageGet('jobtracker_v2');
 
-  DOC.get().then(async doc => {
+  DOC.get().then(doc => {
     if (doc.exists) {
       state = _prepareLoadedState(doc.data());
       _lastSavedState = _cloneState(state);
@@ -504,7 +477,6 @@ function load() {
       _lastSavedState = _cloneState(state);
       _updatePreviewStatus();
     }
-    await _runWilliamsAdvanceRepair();
     document.getElementById('loadingOverlay').style.display = 'none';
     showLogin();
   }).catch(e => {
