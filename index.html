@@ -985,6 +985,7 @@
       <div class="overview-actions">
         <button class="btn btn-primary btn-sm admin-only" onclick="openUnifiedJobModal()">+ New Job</button>
         <button class="btn btn-ghost btn-sm admin-only" onclick="openEmployeePayment()">$ Pay Employee</button>
+        <button class="btn btn-ghost btn-sm admin-only" onclick="openUnifiedNewClientModal('overview')">+ New Client</button>
       </div>
     </div>
     <div class="overview-grid">
@@ -1044,6 +1045,7 @@
       </div>
       <div class="clients-header-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span class="clients-last-import" style="font-family:var(--mono);font-size:12px;color:var(--text3)" id="clientsLastImport"></span>
+        <button class="btn btn-primary btn-sm admin-only" onclick="openUnifiedNewClientModal('clients')">+ New Client</button>
         <button class="btn btn-ghost btn-sm admin-only" onclick="triggerClientImport()"><i class="ph ph-upload-simple"></i> Import CSV</button>
         <button class="btn btn-ghost btn-sm admin-only" onclick="exportAllClientsToSquare()"><i class="ph ph-download-simple"></i> Export All</button>
         <div class="col-toggle-wrap clients-col-toggle">
@@ -1076,27 +1078,9 @@
           <input type="hidden" id="uj_clientId" />
           <div id="uj_clientAcList" class="ac-list" style="display:none"></div>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="uj_newClientBtn" onclick="toggleUnifiedNewClient()">NEW CLIENT</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="uj_newClientBtn" onclick="openUnifiedNewClientModal()">NEW CLIENT</button>
       </div>
       <div id="uj_existingClientInfo" class="unified-client-note"></div>
-    </div>
-    <div id="uj_newClientFields" style="display:none;border:1px solid var(--border);border-radius:4px;padding:10px 12px;margin-bottom:16px">
-      <div class="unified-client-note" style="margin:0 0 10px">These details will be saved with the job and added to Clients.</div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">First Name</label><input class="form-input" id="uj_firstName" /></div>
-        <div class="form-group"><label class="form-label">Last Name</label><input class="form-input" id="uj_surname" /></div>
-      </div>
-      <div class="form-group"><label class="form-label">Company</label><input class="form-input" id="uj_company" /></div>
-      <div class="form-row">
-        <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="uj_email" type="email" /></div>
-        <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="uj_phone" type="tel" /></div>
-      </div>
-      <div class="form-group"><label class="form-label">Address</label><input class="form-input" id="uj_address1" placeholder="Street address" style="margin-bottom:6px" /><input class="form-input" id="uj_address2" placeholder="Suite, unit, etc." /></div>
-      <div class="form-row" style="margin-bottom:0">
-        <div class="form-group"><label class="form-label">City</label><input class="form-input" id="uj_city" /></div>
-        <div class="form-group"><label class="form-label">State</label><input class="form-input" id="uj_state" maxlength="2" /></div>
-        <div class="form-group"><label class="form-label">Zip</label><input class="form-input" id="uj_postal" /></div>
-      </div>
     </div>
     <div class="form-group">
       <label class="form-label">Contact Name <span style="font-weight:400;color:var(--text3)">(optional - if different from client)</span></label>
@@ -1156,6 +1140,33 @@
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal('unifiedJobModal')">Cancel</button>
       <button class="btn btn-primary" id="uj_saveBtn" onclick="saveUnifiedJob()">Save Job</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW CLIENT FROM JOB MODAL -->
+<div id="unifiedNewClientModal" class="modal-overlay hidden">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-title" id="unifiedNewClientModalTitle">NEW CLIENT</div>
+    <div class="unified-client-note" id="unifiedNewClientModalHint" style="margin:-10px 0 18px">Save the client first, then return to this job with the new client linked automatically.</div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">First Name</label><input class="form-input" id="uj_firstName" /></div>
+      <div class="form-group"><label class="form-label">Last Name</label><input class="form-input" id="uj_surname" /></div>
+    </div>
+    <div class="form-group"><label class="form-label">Company</label><input class="form-input" id="uj_company" /></div>
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="uj_email" type="email" /></div>
+      <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="uj_phone" type="tel" /></div>
+    </div>
+    <div class="form-group"><label class="form-label">Address</label><input class="form-input" id="uj_address1" placeholder="Street address" style="margin-bottom:6px" /><input class="form-input" id="uj_address2" placeholder="Suite, unit, etc." /></div>
+    <div class="form-row" style="margin-bottom:0">
+      <div class="form-group"><label class="form-label">City</label><input class="form-input" id="uj_city" /></div>
+      <div class="form-group"><label class="form-label">State</label><input class="form-input" id="uj_state" maxlength="2" /></div>
+      <div class="form-group"><label class="form-label">Zip</label><input class="form-input" id="uj_postal" /></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('unifiedNewClientModal')">Cancel</button>
+      <button class="btn btn-primary" id="unifiedNewClientSaveBtn" onclick="saveUnifiedNewClient()">Save Client</button>
     </div>
   </div>
 </div>

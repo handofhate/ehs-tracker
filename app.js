@@ -4229,11 +4229,12 @@ function hasPartialFinancialState(job) {
 let unifiedLineCount = 0;
 let unifiedMilestoneCount = 0;
 let unifiedWorkCompleted = true;
-let unifiedNewClientMode = false;
 let unifiedClientAcIdx = -1;
 let unifiedEditJobId = null;
 let unifiedEditPrimaryNoteId = '';
 let unifiedEditFinancialLocked = false;
+let unifiedClientRelinkConfirmed = false;
+let unifiedNewClientSource = '';
 
 function _unifiedAttr(value) {
   return esc(String(value ?? '')).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -4422,7 +4423,9 @@ function applyUnifiedEditLock() {
   const locked = unifiedEditFinancialLocked;
   const job = unifiedEditJobId ? state.jobs.find(item => item.id === unifiedEditJobId) : null;
   const protectedHourly = locked && _jobType(job) === 'hourly';
-  document.querySelectorAll('#uj_clientName, #uj_newClientBtn, #uj_date, #uj_emp, #uj_paymentMode, #uj_milestoneBasisToggle button').forEach(el => { el.disabled = locked; });
+  // The client link is safe to edit separately from protected billing details.
+  // Existing invoice, collection, and employee-payment records remain on this job.
+  document.querySelectorAll('#uj_date, #uj_emp, #uj_paymentMode, #uj_milestoneBasisToggle button').forEach(el => { el.disabled = locked; });
   document.querySelectorAll('#uj_milestoneList input, #uj_milestoneList button, #uj_milestoneEditor > button').forEach(el => { el.disabled = locked; });
 
   document.querySelectorAll('#uj_lineList .unified-line-row').forEach(row => {
@@ -4464,12 +4467,11 @@ function applyUnifiedEditLock() {
     if (requestedType === 'fixed') button.textContent = locked ? '+ Labor addition' : button.dataset.unifiedDefaultLabel;
   });
 
-  document.querySelectorAll('#uj_newClientFields input').forEach(el => { el.disabled = locked; });
   const note = document.getElementById('uj_editLockNote');
   if (note) {
     note.style.display = locked ? '' : 'none';
     note.textContent = locked
-      ? 'This job has invoice or payment history. Original client billing and payment structure are protected. Material reimbursement and purchaser changes remain editable, may update employee settlement, and are recorded in the material history. New work is saved as additions.'
+      ? 'This job has invoice or payment history. Original billing and payment structure are protected. You may change the client link; existing invoice, collection, and employee-payment history will stay with this job and will not be moved. Material reimbursement and purchaser changes remain editable, and new work is saved as additions.'
       : '';
   }
 }
@@ -4481,16 +4483,15 @@ function openUnifiedJobModal(jobId = null) {
   unifiedEditJobId = job?.id || null;
   unifiedEditFinancialLocked = _unifiedJobHasFinancialHistory(job);
   unifiedEditPrimaryNoteId = '';
-  unifiedNewClientMode = false;
   unifiedClientAcIdx = -1;
   unifiedLineCount = 0;
   unifiedMilestoneCount = 0;
+  unifiedClientRelinkConfirmed = false;
   document.getElementById('uj_modalTitle').textContent = job ? 'EDIT JOB' : 'NEW JOB';
   document.getElementById('uj_saveBtn').textContent = job ? 'Save Changes' : 'Save Job';
   document.getElementById('uj_clientName').value = '';
   document.getElementById('uj_clientId').value = '';
   document.getElementById('uj_existingClientInfo').textContent = '';
-  document.getElementById('uj_newClientFields').style.display = 'none';
   document.getElementById('uj_newClientBtn').textContent = 'NEW CLIENT';
   document.getElementById('uj_newClientBtn').disabled = false;
   ['uj_firstName','uj_surname','uj_company','uj_email','uj_phone','uj_address1','uj_address2','uj_city','uj_state','uj_postal'].forEach(id => {
@@ -4503,10 +4504,8 @@ function openUnifiedJobModal(jobId = null) {
     document.getElementById('uj_clientName').value = clientDisplayName(editClient);
     document.getElementById('uj_existingClientInfo').textContent = [editClient.email, editClient.phone].filter(Boolean).join(' | ') || 'Existing client selected.';
   } else if (job) {
-    unifiedNewClientMode = true;
     document.getElementById('uj_clientName').value = job.name || '';
-    document.getElementById('uj_newClientFields').style.display = '';
-    document.getElementById('uj_existingClientInfo').textContent = 'New client details will be saved with this job.';
+    document.getElementById('uj_existingClientInfo').textContent = 'No linked client record found. Choose New Client to create one, or select an existing client.';
   }
   updateUnifiedNewClientButtonState();
   document.getElementById('uj_contactName').value = job?.contactName || '';
@@ -4703,33 +4702,75 @@ function updateUnifiedNewClientButtonState() {
   const existing = clientById(document.getElementById('uj_clientId')?.value) || clientByName(input.value.trim());
   btn.disabled = !!existing;
   btn.textContent = 'NEW CLIENT';
-  if (existing && unifiedNewClientMode) {
-    unifiedNewClientMode = false;
-    const fields = document.getElementById('uj_newClientFields');
-    if (fields) fields.style.display = 'none';
-  }
   return !!existing;
 }
 
-function toggleUnifiedNewClient() {
-  if (document.getElementById('uj_newClientBtn')?.disabled) return;
-  unifiedNewClientMode = !unifiedNewClientMode;
-  const fields = document.getElementById('uj_newClientFields');
-  const btn = document.getElementById('uj_newClientBtn');
-  if (unifiedNewClientMode) {
+function openUnifiedNewClientModal(source = 'job') {
+  unifiedNewClientSource = source === 'job' ? 'job' : 'standalone';
+  if (unifiedNewClientSource === 'job') {
+    if (document.getElementById('uj_newClientBtn')?.disabled) return;
     document.getElementById('uj_clientId').value = '';
     hideUnifiedClientAC();
     const parts = document.getElementById('uj_clientName').value.trim().split(/\s+/).filter(Boolean);
     if (!document.getElementById('uj_firstName').value) document.getElementById('uj_firstName').value = parts[0] || '';
     if (!document.getElementById('uj_surname').value) document.getElementById('uj_surname').value = parts.slice(1).join(' ');
-    fields.style.display = '';
-    btn.textContent = 'NEW CLIENT';
-    document.getElementById('uj_existingClientInfo').textContent = 'New client details will be saved with this job.';
   } else {
-    fields.style.display = 'none';
-    btn.textContent = 'NEW CLIENT';
-    document.getElementById('uj_existingClientInfo').textContent = '';
+    ['uj_firstName','uj_surname','uj_company','uj_email','uj_phone','uj_address1','uj_address2','uj_city','uj_state','uj_postal'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
   }
+  const title = document.getElementById('unifiedNewClientModalTitle');
+  const hint = document.getElementById('unifiedNewClientModalHint');
+  const saveBtn = document.getElementById('unifiedNewClientSaveBtn');
+  if (title) title.textContent = 'NEW CLIENT';
+  if (hint) hint.textContent = unifiedNewClientSource === 'job'
+    ? 'Save the client first, then return to this job with the new client linked automatically.'
+    : 'Save this client to make it available from jobs, HomeWatch, and the Clients tab.';
+  if (saveBtn) saveBtn.textContent = 'Save Client';
+  document.getElementById('unifiedNewClientModal').classList.remove('hidden');
+}
+
+async function saveUnifiedNewClient() {
+  if (!currentUser?.isAdmin || isSaving) return;
+  const firstName = document.getElementById('uj_firstName').value.trim();
+  const surname = document.getElementById('uj_surname').value.trim();
+  const company = document.getElementById('uj_company').value.trim();
+  if (!firstName && !surname && !company) {
+    showAlert('Enter a first name, last name, or company.');
+    return;
+  }
+  const clientName = [firstName, surname].filter(Boolean).join(' ') || company;
+  if (clientByName(clientName)) {
+    showAlert('A client with this name already exists. Select that client in the job form instead.');
+    return;
+  }
+  const date = document.getElementById('uj_date').value || today();
+  const client = {
+    id: uid(), squareId:'', refId:'', firstName, surname, company,
+    email: document.getElementById('uj_email').value.trim(),
+    phone: document.getElementById('uj_phone').value.trim(),
+    address1: document.getElementById('uj_address1').value.trim(),
+    address2: document.getElementById('uj_address2').value.trim(),
+    city: document.getElementById('uj_city').value.trim(),
+    state: document.getElementById('uj_state').value.trim(),
+    postal: document.getElementById('uj_postal').value.trim(),
+    birthday:'', memo:'', emailSubStatus:'',
+    firstVisit: date, lastVisit: date, txCount:0, lifetimeSpend:'', clientNotes:[]
+  };
+  if (!state.clients) state.clients = [];
+  state.clients.push(client);
+  await save();
+  if (unifiedNewClientSource === 'job') {
+    document.getElementById('uj_clientId').value = client.id;
+    document.getElementById('uj_clientName').value = clientDisplayName(client);
+    document.getElementById('uj_existingClientInfo').textContent = 'New client saved and linked to this job.';
+    updateUnifiedNewClientButtonState();
+  } else if (document.getElementById('tab-clients')?.classList.contains('active')) {
+    renderClients();
+  }
+  unifiedNewClientSource = '';
+  closeModal('unifiedNewClientModal');
 }
 
 function showUnifiedClientAC() {
@@ -4765,11 +4806,9 @@ function hideUnifiedClientAC() {
 function pickUnifiedClient(id) {
   const c = clientById(id);
   if (!c) return;
-  unifiedNewClientMode = false;
   document.getElementById('uj_clientId').value = c.id;
   document.getElementById('uj_clientName').value = clientDisplayName(c);
   document.getElementById('uj_existingClientInfo').textContent = [c.email, c.phone].filter(Boolean).join(' | ') || 'Existing client selected.';
-  document.getElementById('uj_newClientFields').style.display = 'none';
   updateUnifiedNewClientButtonState();
   hideUnifiedClientAC();
 }
@@ -4995,32 +5034,16 @@ async function saveUnifiedJob() {
   const date = document.getElementById('uj_date').value || today();
   if (!name) { showAlert('Please enter a client name.'); return; }
 
-  let client = clientById(document.getElementById('uj_clientId').value) || clientByName(name);
-  if (!client && editingJob && unifiedEditFinancialLocked) {
-    // A missing historical client record must not be recreated or relinked by a safe edit.
+  const selectedClientId = document.getElementById('uj_clientId').value;
+  let client = clientById(selectedClientId) || clientByName(name);
+  if (!client && editingJob && unifiedEditFinancialLocked && name === String(editingJob.name || '').trim()) {
+    // Preserve a historical job whose client record is missing, unless the user
+    // actually changes the client name/link.
     client = { id: editingJob.clientId || '' };
-  } else if (!client && !unifiedNewClientMode) {
-    showAlert('Select an existing client, or click New client details before saving.');
-    return;
   }
   if (!client) {
-    const parts = name.split(/\s+/).filter(Boolean);
-    const firstName = document.getElementById('uj_firstName').value.trim() || parts[0] || '';
-    const surname = document.getElementById('uj_surname').value.trim() || parts.slice(1).join(' ');
-    const company = document.getElementById('uj_company').value.trim();
-    if (!firstName && !surname && !company) { showAlert('Enter at least a client name or company.'); return; }
-    client = {
-      id: uid(), squareId:'', refId:'', firstName, surname, company,
-      email: document.getElementById('uj_email').value.trim(),
-      phone: document.getElementById('uj_phone').value.trim(),
-      address1: document.getElementById('uj_address1').value.trim(),
-      address2: document.getElementById('uj_address2').value.trim(),
-      city: document.getElementById('uj_city').value.trim(),
-      state: document.getElementById('uj_state').value.trim(),
-      postal: document.getElementById('uj_postal').value.trim(),
-      birthday:'', memo:'', emailSubStatus:'',
-      firstVisit: date, lastVisit: date, txCount:0, lifetimeSpend:'', clientNotes:[]
-    };
+    showAlert('Select an existing client, or click New Client to create and save one first.');
+    return;
   }
 
   const lines = readUnifiedLines();
@@ -5037,15 +5060,33 @@ async function saveUnifiedJob() {
 
   const notes = document.getElementById('uj_notes').value.trim();
   if (editingJob && unifiedEditFinancialLocked) {
+    const originalClient = clientById(editingJob.clientId) || clientByName(editingJob.name);
+    const originalClientId = editingJob.clientId || originalClient?.id || '';
+    const clientChanged = !!client.id && client.id !== originalClientId;
+    if (clientChanged && !unifiedClientRelinkConfirmed) {
+      const oldName = originalClient ? clientDisplayName(originalClient) : (editingJob.name || 'the current client');
+      const newName = clientDisplayName(client) || name;
+      showConfirm(
+        `Change this job from ${oldName} to ${newName}? Existing invoice, collection, and employee-payment history will stay with this job and will not be moved.`,
+        () => { unifiedClientRelinkConfirmed = true; saveUnifiedJob(); },
+        { title: 'Change job client?', okLabel: 'Change client', danger: false }
+      );
+      return;
+    }
     const idx = state.jobs.findIndex(item => item.id === editingJob.id);
     const next = _applyUnifiedProtectedEdits(editingJob, lines, { contactName, date, notes });
     next.workCompleted = unifiedWorkCompleted;
+    if (clientChanged) {
+      next.clientId = client.id;
+      next.name = clientDisplayName(client) || name;
+    }
     state.jobs[idx] = next;
     await save();
     renderAll();
     unifiedEditJobId = null;
     unifiedEditPrimaryNoteId = '';
     unifiedEditFinancialLocked = false;
+    unifiedClientRelinkConfirmed = false;
     closeModal('unifiedJobModal');
     return;
   }
@@ -5104,6 +5145,7 @@ async function saveUnifiedJob() {
   unifiedEditJobId = null;
   unifiedEditPrimaryNoteId = '';
   unifiedEditFinancialLocked = false;
+  unifiedClientRelinkConfirmed = false;
   closeModal('unifiedJobModal');
 }
 
