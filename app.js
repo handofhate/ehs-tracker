@@ -2954,6 +2954,7 @@ function updateSplitTotals() {
     <span>Remaining <strong style="color:${remColor}">${fmt(remaining)}</strong></span>`;
   const advanceAvailable = _employeeAdvanceBalance(splitPayEmployeeId);
   const explicitAdvance = _splitPayAdvanceEnabled();
+  const requestedAdvance = explicitAdvance ? _splitPayAdvanceRequested() : 0;
   const advanceLimit = V2_EMPLOYEE_PAYMENT.selectedAdvanceLimit({
     enabled: explicitAdvance,
     available: advanceAvailable,
