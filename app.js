@@ -2651,8 +2651,10 @@ function openSplitPay(preset = null) {
   const standaloneEl = document.getElementById('sp_standaloneAdvance');
   if (standaloneEl) standaloneEl.checked = false;
   const applyAdvanceEl = document.getElementById('sp_applyAdvance');
+  const applyAdvanceOnlyEl = document.getElementById('sp_applyAdvanceOnly');
   const advanceApplyEl = document.getElementById('sp_advanceApply');
   if (applyAdvanceEl) applyAdvanceEl.checked = false;
+  if (applyAdvanceOnlyEl) applyAdvanceOnlyEl.checked = false;
   if (advanceApplyEl) advanceApplyEl.value = '0';
   const standaloneWrap = document.getElementById('sp_standaloneWrap');
   if (standaloneWrap) standaloneWrap.style.display = splitPaySource ? 'none' : '';
@@ -2678,6 +2680,10 @@ function _splitPayAdvanceEnabled() {
   return document.getElementById('sp_applyAdvance')?.checked === true
     && document.getElementById('sp_standaloneAdvance')?.checked !== true;
 }
+function _splitPayAdvanceOnly() {
+  return document.getElementById('sp_applyAdvanceOnly')?.checked === true
+    && _splitPayAdvanceEnabled();
+}
 function _splitPayAdvanceRequested() {
   return Math.max(0, parseFloat(document.getElementById('sp_advanceApply')?.value) || 0);
 }
@@ -2696,6 +2702,8 @@ function updateAdvanceApplicationUi() {
   if (available <= 0.005 || standalone) {
     wrap.style.display = 'none';
     toggle.checked = false;
+    const only = document.getElementById('sp_applyAdvanceOnly');
+    if (only) only.checked = false;
     amount.value = '0';
     if (controls) controls.style.display = 'none';
     return;
@@ -2712,7 +2720,37 @@ function toggleAdvanceApplication() {
     const toggle = document.getElementById('sp_applyAdvance');
     if (toggle) toggle.checked = false;
   }
+  if (!document.getElementById('sp_applyAdvance')?.checked) {
+    const only = document.getElementById('sp_applyAdvanceOnly');
+    if (only) only.checked = false;
+  }
   updateAdvanceApplicationUi();
+  updateAdvanceOnlyUi();
+  updateSplitTotals();
+}
+function updateAdvanceOnlyUi() {
+  const advanceOnly = _splitPayAdvanceOnly();
+  const total = document.getElementById('sp_total');
+  const totalMax = document.getElementById('sp_totalMaxBtn');
+  const totalClear = document.getElementById('sp_totalClearBtn');
+  const label = document.getElementById('sp_allocationLabel');
+  const hint = document.getElementById('sp_allocationHint');
+  if (advanceOnly && total) total.value = '0';
+  if (total) total.disabled = advanceOnly;
+  if (totalMax) totalMax.disabled = advanceOnly;
+  if (totalClear) totalClear.disabled = advanceOnly;
+  if (label) label.textContent = advanceOnly ? 'Select work to cover with advance' : 'Allocate to Jobs & Recurring Services';
+  if (hint) hint.style.display = advanceOnly ? '' : 'none';
+}
+function toggleAdvanceOnly() {
+  const only = document.getElementById('sp_applyAdvanceOnly');
+  const applyAdvance = document.getElementById('sp_applyAdvance');
+  if (only?.checked) {
+    if (document.getElementById('sp_standaloneAdvance')?.checked === true) only.checked = false;
+    else if (applyAdvance) applyAdvance.checked = true;
+  }
+  updateAdvanceApplicationUi();
+  updateAdvanceOnlyUi();
   updateSplitTotals();
 }
 function fillAdvanceApplyMax() {
@@ -2722,14 +2760,25 @@ function fillAdvanceApplyMax() {
   toggle.checked = true;
   updateAdvanceApplicationUi();
   const available = _employeeAdvanceBalance(splitPayEmployeeId);
-  const grossOwed = _splitPayGrossOwed();
-  const cashPaid = Math.max(0, parseFloat(document.getElementById('sp_total')?.value) || 0);
+  const advanceOnly = _splitPayAdvanceOnly();
+  const grossOwed = advanceOnly
+    ? [...document.querySelectorAll('.sp-alloc-input')].reduce((sum, input) => {
+      if (!splitPaySelectedSources.has(input.id)) return sum;
+      return sum + Math.min(Math.max(0, Number(input.dataset.owed || 0)), Math.max(0, Number(input.value || 0)));
+    }, 0)
+    : _splitPayGrossOwed();
+  if (advanceOnly && grossOwed <= 0.005) {
+    showAlert('Select a job or recurring service to cover with the advance first.');
+    return;
+  }
+  const cashPaid = advanceOnly ? 0 : Math.max(0, parseFloat(document.getElementById('sp_total')?.value) || 0);
   const max = V2_EMPLOYEE_PAYMENT.maxAdvanceApplication(available, grossOwed, cashPaid, _roundMoney);
   amount.value = max.toFixed(2);
-  fillSplitPayMax();
+  if (advanceOnly) updateSplitTotals();
+  else fillSplitPayMax();
 }
 function fillSplitPayMax() {
-  if (document.getElementById('sp_standaloneAdvance')?.checked) return;
+  if (document.getElementById('sp_standaloneAdvance')?.checked || _splitPayAdvanceOnly()) return;
   const inputs = [...document.querySelectorAll('.sp-alloc-input')];
   const grossOwed = _splitPayGrossOwed();
   const available = _employeeAdvanceBalance(splitPayEmployeeId);
@@ -2784,6 +2833,10 @@ function toggleStandaloneAdvance() {
   if (allocationSection) allocationSection.style.display = standalone ? 'none' : '';
   if (hint) hint.style.display = standalone ? '' : 'none';
   if (maxButton) maxButton.style.display = standalone ? 'none' : '';
+  if (standalone) {
+    const only = document.getElementById('sp_applyAdvanceOnly');
+    if (only) only.checked = false;
+  }
   updateAdvanceApplicationUi();
   if (standalone) {
     splitPaySelectedSources = new Set();
@@ -2792,6 +2845,7 @@ function toggleStandaloneAdvance() {
       _inferSplitPayType(input);
     });
   }
+  updateAdvanceOnlyUi();
   updateSplitTotals();
 }
 function renderSplitPayAlloc() {
@@ -2867,14 +2921,22 @@ function renderSplitPayAlloc() {
     '</details>';
   }
   allocEl.innerHTML = html || '<div style="color:var(--text3);font-size:16px;padding:8px 0">No eligible jobs or recurring services.</div>';
+  updateAdvanceOnlyUi();
   updateSplitTotals();
 }
 function maxAlloc(inputId) {
-  const total = parseFloat(document.getElementById('sp_total').value) || 0;
   const input = document.getElementById(inputId);
   if (!input) return;
   const current = parseFloat(input.value) || 0;
   const owed = Math.max(0, Number(input.dataset.owed || 0));
+  if (_splitPayAdvanceOnly()) {
+    input.value = owed > 0.005 ? owed.toFixed(2) : '';
+    setSplitPaySourceSelected(input);
+    _inferSplitPayType(input);
+    updateSplitTotals();
+    return;
+  }
+  const total = parseFloat(document.getElementById('sp_total').value) || 0;
   let otherAllocated = 0;
   document.querySelectorAll('.sp-alloc-input').forEach(el => {
     if (el.id !== inputId) otherAllocated += parseFloat(el.value) || 0;
@@ -2920,6 +2982,7 @@ function updateSplitAllocationBreakdown(input) {
 function updateSplitTotals() {
   const total = parseFloat(document.getElementById('sp_total').value) || 0;
   const standalone = document.getElementById('sp_standaloneAdvance')?.checked === true;
+  const advanceOnly = _splitPayAdvanceOnly();
   const summaryEl = document.getElementById('sp_paySummary');
   const totalsEl = document.getElementById('sp_totals');
   if (standalone) {
@@ -2938,8 +3001,14 @@ function updateSplitTotals() {
     const owed = Math.max(0, Number(el.dataset.owed || 0));
     const selected = splitPaySelectedSources.has(el.id) || Math.abs(amt) > 0.005;
     if (selected && owed > 0.005) {
-      grossSelected += owed;
-      advanceApplicationCapacity += Math.max(0, owed - Math.max(0, amt));
+      if (advanceOnly) {
+        const covered = Math.min(owed, Math.max(0, amt));
+        grossSelected += covered;
+        advanceApplicationCapacity += covered;
+      } else {
+        grossSelected += owed;
+        advanceApplicationCapacity += Math.max(0, owed - Math.max(0, amt));
+      }
     }
     const typeEl = document.getElementById(el.id + '_type');
     if (typeEl) typeEl.style.display = Math.abs(amt) > 0.005 ? '' : 'none';
@@ -2947,11 +3016,6 @@ function updateSplitTotals() {
   });
   const remaining = total - allocated;
   const remColor  = Math.abs(remaining) < 0.01 ? 'var(--green)' : remaining < 0 ? 'var(--red)' : 'var(--accent)';
-  const el = totalsEl;
-  if (el) el.innerHTML = `
-    <span>Total <strong>${fmt(total)}</strong></span>
-    <span>Allocated <strong style="color:var(--green)">${fmt(allocated)}</strong></span>
-    <span>Remaining <strong style="color:${remColor}">${fmt(remaining)}</strong></span>`;
   const advanceAvailable = _employeeAdvanceBalance(splitPayEmployeeId);
   const explicitAdvance = _splitPayAdvanceEnabled();
   const requestedAdvance = explicitAdvance ? _splitPayAdvanceRequested() : 0;
@@ -2961,6 +3025,14 @@ function updateSplitTotals() {
     requested: _splitPayAdvanceRequested()
   }, _roundMoney);
   const { advanceApplied, netCashDue } = V2_EMPLOYEE_PAYMENT.cashDue(grossSelected, advanceLimit, advanceApplicationCapacity, _roundMoney);
+  const el = totalsEl;
+  if (el) el.innerHTML = advanceOnly
+    ? `<span>Work covered <strong>${fmt(allocated)}</strong></span>
+       <span>Advance applied <strong style="color:var(--red)">${fmt(advanceApplied)}</strong></span>
+       <span>Cash still due <strong style="color:var(--accent)">${fmt(netCashDue)}</strong></span>`
+    : `<span>Total <strong>${fmt(total)}</strong></span>
+       <span>Allocated <strong style="color:var(--green)">${fmt(allocated)}</strong></span>
+       <span>Remaining <strong style="color:${remColor}">${fmt(remaining)}</strong></span>`;
   const maxForSelection = _roundMoney(Math.min(advanceAvailable, advanceApplicationCapacity));
   const advanceHint = document.getElementById('sp_applyAdvanceHint');
   if (advanceHint && explicitAdvance) {
@@ -2973,11 +3045,11 @@ function updateSplitTotals() {
     }
   }
   if (summaryEl) summaryEl.innerHTML = `
-    <span>Gross pay selected <strong>${fmt(grossSelected)}</strong></span>
+    <span>${advanceOnly ? 'Work covered' : 'Gross pay selected'} <strong>${fmt(grossSelected)}</strong></span>
     <span>Advance balance <strong style="color:${advanceAvailable > 0.005 ? 'var(--red)' : 'var(--text2)'}">-${fmt(advanceAvailable)}</strong></span>
     ${explicitAdvance ? `<span>Advance requested <strong>-${fmt(requestedAdvance)}</strong></span>` : ''}
     <span>Advance applied <strong style="color:${advanceApplied > 0.005 ? 'var(--red)' : 'var(--text2)'}">-${fmt(advanceApplied)}</strong></span>
-    <span>Net cash due <strong style="color:var(--accent)">${fmt(netCashDue)}</strong></span>`;
+    <span>${advanceOnly ? 'Cash still due' : 'Net cash due'} <strong style="color:var(--accent)">${fmt(netCashDue)}</strong></span>`;
 }
 function _splitEmployeePaymentAllocation(amount, owed, payType) {
   return V2_EMPLOYEE_PAYMENT.splitAllocation(amount, owed, payType, _roundMoney);
@@ -3049,7 +3121,8 @@ function _deleteEmployeeAdvance(employeeAdvanceId) {
 }
 async function saveSplitPay() {
   const total   = parseFloat(document.getElementById('sp_total').value) || 0;
-  if (Math.abs(total) <= 0.005) { showAlert('Please enter a non-zero total amount.'); return; }
+  const advanceOnly = _splitPayAdvanceOnly();
+  if (Math.abs(total) <= 0.005 && !advanceOnly) { showAlert('Please enter a non-zero total amount.'); return; }
   const date    = document.getElementById('sp_date').value;
   const label   = document.getElementById('sp_label').value.trim();
   const standaloneAdvance = document.getElementById('sp_standaloneAdvance')?.checked === true;
@@ -3106,7 +3179,11 @@ async function saveSplitPay() {
   });
   if (!jobEntries.length && !hwEntries.length) { showAlert('Please allocate at least one amount.'); return; }
   const allEntries = [...jobEntries, ...hwEntries];
-  const hasNewAdvance = allEntries.some(entry => entry.amount > 0.005 && (entry.payType === 'advance' || entry.amount > entry.owed + 0.005 || entry.owed <= 0.005));
+  if (advanceOnly && allEntries.some(entry => entry.amount > entry.owed + 0.005)) {
+    showAlert('Advance-only coverage cannot exceed the amount owed on a job or recurring service.');
+    return;
+  }
+  const hasNewAdvance = advanceOnly ? false : allEntries.some(entry => entry.amount > 0.005 && (entry.payType === 'advance' || entry.amount > entry.owed + 0.005 || entry.owed <= 0.005));
   const hasAdjustment = allEntries.some(entry => entry.payType === 'adjustment' || entry.amount < -0.005);
   let grossSelected = 0;
   let advanceApplicationCapacity = 0;
@@ -3115,8 +3192,14 @@ async function saveSplitPay() {
     const owed = Math.max(0, Number(el.dataset.owed || 0));
     const selected = splitPaySelectedSources.has(el.id) || Math.abs(amount) > 0.005;
     if (selected && owed > 0.005) {
-      grossSelected += owed;
-      advanceApplicationCapacity += Math.max(0, owed - Math.max(0, amount));
+      if (advanceOnly) {
+        const covered = Math.min(owed, Math.max(0, amount));
+        grossSelected += covered;
+        advanceApplicationCapacity += covered;
+      } else {
+        grossSelected += owed;
+        advanceApplicationCapacity += Math.max(0, owed - Math.max(0, amount));
+      }
     }
   });
   const { netCashDue } = V2_EMPLOYEE_PAYMENT.cashDue(
@@ -3144,10 +3227,10 @@ async function saveSplitPay() {
     return;
   }
   const paymentMode = hasAdjustment ? 'adjustment' : hasNewAdvance ? 'advance' : 'owed';
-  const remaining = total - allocated;
+  const remaining = advanceOnly ? 0 : total - allocated;
   const doSave = async () => {
     const splitEventId = uid();
-    const eventLabel = label || 'Employee payment';
+    const eventLabel = label || (advanceOnly ? 'Applied employee advance' : 'Employee payment');
     const allocations = [];
     const advanceApplications = [];
     const newAdvanceIds = [];
@@ -3161,7 +3244,9 @@ async function saveSplitPay() {
       .map(entry => ({
         sourceKind: entry.sourceKind,
         sourceId: entry.sourceId,
-        available: Math.max(0, entry.owed - Math.max(0, entry.amount))
+        available: advanceOnly
+          ? Math.min(Math.max(0, entry.amount), Math.max(0, entry.owed))
+          : Math.max(0, entry.owed - Math.max(0, entry.amount))
       }));
     const advanceTargets = V2_EMPLOYEE_ADVANCE.allocateToSources(
       advanceLimit,
@@ -3178,6 +3263,7 @@ async function saveSplitPay() {
       const source = _employeeAdvanceSource(entry.sourceKind, entry.sourceId);
       if (!source) return;
       if (source.employeeId) employeeIds.add(source.employeeId);
+      if (advanceOnly) return;
       if (Math.abs(entry.amount) <= 0.005) return;
       _splitEmployeePaymentAllocation(entry.amount, entry.owed, entry.payType).forEach(segment => {
         if (segment.payType === 'advance' && segment.amount > 0.005) {

@@ -1857,6 +1857,10 @@
           </div>
           <button class="btn btn-ghost btn-sm" id="sp_advanceMaxBtn" type="button" onclick="fillAdvanceApplyMax()">MAX</button>
         </div>
+        <div class="unified-checkbox" style="margin:10px 0 0">
+          <input type="checkbox" id="sp_applyAdvanceOnly" onchange="toggleAdvanceOnly()" />
+          <span>Apply advance only — no cash payment today</span>
+        </div>
         <div id="sp_applyAdvanceHint" style="color:var(--text2);font-size:13px;margin-top:7px">This reduces the outstanding advance and covers part of the selected work. Use MAX to apply the most that fits without overpaying.</div>
       </div>
     </div>
@@ -1872,8 +1876,9 @@
     </div>
     <div id="sp_allocationSection" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-        <div class="form-label" style="margin:0">Allocate to Jobs &amp; Recurring Services</div>
+        <div class="form-label" id="sp_allocationLabel" style="margin:0">Allocate to Jobs &amp; Recurring Services</div>
       </div>
+      <div id="sp_allocationHint" style="display:none;color:var(--text3);font-size:13px;margin:-4px 0 10px">Choose the work to cover, then use MAX beside a job or enter the amount of that job's pay the advance should cover.</div>
       <div id="sp_allocList"></div>
     </div>
     <div id="sp_totals" style="background:var(--bg3);border:1px solid var(--border2);border-radius:3px;padding:12px 16px;font-family:var(--mono);font-size:15px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-top:14px"></div>
