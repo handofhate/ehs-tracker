@@ -6749,18 +6749,22 @@ function toggleApptAllDay() {
   const timeRow = document.getElementById('ap_timeRow');
   const timeEl = document.getElementById('ap_time');
   const endTimeEl = document.getElementById('ap_endTime');
-  const endEl  = document.getElementById('ap_endDate');
+  const endDateRow = document.getElementById('ap_endDateRow');
+  const endDateEl = document.getElementById('ap_endDate');
   const label  = document.getElementById('ap_timeLabel');
-  if (timeRow) timeRow.style.display = allDay ? 'none' : 'grid';
-  endEl.style.display   = allDay ? '' : 'none';
-  label.textContent     = allDay ? 'End date' : 'Time';
+  if (timeRow) {
+    timeRow.style.display = 'grid';
+    timeRow.style.gridTemplateColumns = allDay ? '1fr' : '1fr 1fr';
+  }
+  if (endTimeEl) endTimeEl.style.display = allDay ? 'none' : '';
+  if (endDateRow) endDateRow.style.display = allDay ? '' : 'none';
+  label.textContent = allDay ? 'Start time (optional)' : 'Time';
   if (allDay) {
-    timeEl.value = '';
     endTimeEl.value = '';
     endTimeEl.dataset.manual = 'false';
-    if (!endEl.value) endEl.value = document.getElementById('ap_date').value || '';
+    if (!endDateEl.value) endDateEl.value = document.getElementById('ap_date').value || '';
   } else {
-    endEl.value = '';
+    endDateEl.value = '';
     onApptStartTimeChange();
   }
 }
@@ -6793,7 +6797,7 @@ async function saveAppt() {
     date,
     allDay,
     endDate:  endDate || null,
-    time:     allDay ? '' : startTime,
+    time:     startTime,
     endTime:  allDay ? '' : endTime,
     address:  document.getElementById('ap_address').value.trim(),
     notes:    document.getElementById('ap_notes').value.trim(),

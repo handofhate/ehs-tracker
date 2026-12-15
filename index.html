@@ -1513,7 +1513,10 @@
           <input class="form-input" id="ap_time" type="time" autocomplete="off" onchange="onApptStartTimeChange()" />
           <input class="form-input" id="ap_endTime" type="time" autocomplete="off" onchange="markApptEndTimeManual()" />
         </div>
-        <input class="form-input" id="ap_endDate" type="date" autocomplete="off" style="display:none" />
+        <div id="ap_endDateRow" style="display:none;margin-top:8px">
+          <label class="form-label" for="ap_endDate">End date</label>
+          <input class="form-input" id="ap_endDate" type="date" autocomplete="off" />
+        </div>
       </div>
     </div>
     <div class="form-group">
