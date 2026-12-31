@@ -44,16 +44,55 @@
     return job?.milestoneBasis === 'amount' ? 'amount' : 'percent';
   }
 
+  function milestoneTarget(job) {
+    const unifiedLines = Array.isArray(job?.unifiedLines) ? job.unifiedLines : [];
+    if (job?.createdVia !== 'unified-v2' || !unifiedLines.length) {
+      return roundMoney(Number(job?.quote || 0));
+    }
+    const total = unifiedLines.reduce((sum, line) => {
+      if (line?.unifiedAddition) return sum;
+      const amount = Number(line?.amount || 0);
+      if (line?.type === 'credit') return sum - amount;
+      if (line?.type === 'material' && line?.billClient === false) return sum;
+      return ['fixed', 'hourly', 'material', 'other'].includes(line?.type)
+        ? sum + amount
+        : sum;
+    }, 0);
+    return roundMoney(total);
+  }
+
+  function originalUnifiedLine(job, id) {
+    if (job?.createdVia !== 'unified-v2' || !id) return null;
+    return (job.unifiedLines || []).find(line => line?.id === id && !line?.unifiedAddition) || null;
+  }
+
+  // Original unified-v2 charges are covered by the milestone total. Later
+  // additions remain separate invoiceable items outside that split.
+  function milestoneCoveredAddOn(job, item) {
+    if (!Array.isArray(job?.milestones) || !job.milestones.length) return false;
+    const line = item?.chargeType === 'materials'
+      ? originalUnifiedLine(job, item.sourceItemId)
+      : originalUnifiedLine(job, item?.id);
+    if (!line) return false;
+    if (item?.chargeType === 'materials') return line.type === 'material' && line.billClient !== false;
+    return line.type === 'hourly' || line.type === 'other';
+  }
+
+  function milestoneCoveredSubtraction(job, item) {
+    const line = originalUnifiedLine(job, item?.id);
+    return !!line && line.type === 'credit';
+  }
+
   function milestoneAmount(job, milestone) {
     if (milestoneBasis(job) === 'amount' && milestone?.amount !== undefined) {
       return roundMoney(Number(milestone.amount || 0));
     }
-    return roundMoney((Number(milestone?.pct || 0) / 100) * Number(job?.quote || 0));
+    return roundMoney((Number(milestone?.pct || 0) / 100) * milestoneTarget(job));
   }
 
   function milestonePercent(job, milestone) {
     if (milestoneBasis(job) === 'percent') return Number(milestone?.pct || 0);
-    const quote = Number(job?.quote || 0);
+    const quote = milestoneTarget(job);
     return quote > 0 ? (Number(milestone?.amount || 0) / quote) * 100 : 0;
   }
 
@@ -123,6 +162,7 @@
     }
     if (!isHourly) {
       (job.addOns || []).forEach(item => {
+        if (milestoneCoveredAddOn(job, item)) return;
         if (isCollectedBillingItem(item)) {
           collectedGross += item.amount || 0;
           estimatedFees += (item.amount || 0) * feeRate;
@@ -130,6 +170,7 @@
         }
       });
       (job.subtractions || []).forEach(item => {
+        if (milestoneCoveredSubtraction(job, item)) return;
         if (isCollectedBillingItem(item)) {
           collectedGross -= item.amount || 0;
           estimatedFees -= (item.amount || 0) * feeRate;
@@ -159,8 +200,14 @@
       (job.milestones || []).forEach(item => { if (!isCollectedBillingItem(item)) pendingTxns++; });
     }
     if (!isHourly) {
-      (job.addOns || []).forEach(item => { if (!isCollectedBillingItem(item)) { pendingGross += item.amount || 0; pendingTxns++; } });
-      (job.subtractions || []).forEach(item => { if (!isCollectedBillingItem(item)) pendingGross -= item.amount || 0; });
+      (job.addOns || []).forEach(item => {
+        if (milestoneCoveredAddOn(job, item)) return;
+        if (!isCollectedBillingItem(item)) { pendingGross += item.amount || 0; pendingTxns++; }
+      });
+      (job.subtractions || []).forEach(item => {
+        if (milestoneCoveredSubtraction(job, item)) return;
+        if (!isCollectedBillingItem(item)) pendingGross -= item.amount || 0;
+      });
     }
 
     const ownerMats = (job.materials || []).filter(item => item.who === 'owner').reduce((sum, item) => sum + Number(item.costAmount ?? item.amount ?? 0), 0);
@@ -254,6 +301,7 @@
     milestoneAmount,
     milestoneBasis,
     milestonePercent,
+    milestoneTarget,
     roundMoney
   });
 });

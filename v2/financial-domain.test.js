@@ -5,7 +5,9 @@ const {
   calcJob,
   calcSplit,
   isCollectedBillingItem,
-  milestoneAmount
+  milestoneAmount,
+  milestonePercent,
+  milestoneTarget
 } = require('./financial-domain');
 
 const settings = { feeRate: 0.1, txnFee: 2, debtOwnerShare: 0.5 };
@@ -61,8 +63,48 @@ test('uses amount-based milestones and recognizes paid billing states', () => {
   const job = { quote: 500, milestoneBasis: 'amount' };
   const milestone = { amount: 125, billingState: 'paid' };
   assert.equal(milestoneAmount(job, milestone), 125);
+  assert.equal(milestonePercent(job, milestone), 25);
   assert.equal(isCollectedBillingItem(milestone), true);
   assert.equal(isCollectedBillingItem({ status: 'pending' }), false);
+});
+
+test('uses the full original unified client charge for percentage milestones', () => {
+  const job = {
+    id: 'unified-milestone-job',
+    createdVia: 'unified-v2',
+    quote: 2000,
+    unifiedLines: [
+      { id: 'labor', type: 'fixed', amount: 2000 },
+      { id: 'base-material', type: 'material', amount: 800, billClient: true },
+      { id: 'later-addition', type: 'other', amount: 485, unifiedAddition: true }
+    ],
+    milestoneBasis: 'percent',
+    milestones: [
+      { pct: 50, status: 'collected' },
+      { pct: 50, status: 'pending' }
+    ],
+    addOns: [
+      { amount: 800, status: 'pending', chargeType: 'materials', sourceItemId: 'base-material' },
+      { amount: 485, status: 'pending', chargeType: 'other' }
+    ],
+    materials: [{ who: 'emp', costAmount: 434, chargeAmount: 800 }],
+    subtractions: [],
+    tips: [],
+    advances: [],
+    fees: [],
+    workCompleted: false,
+    jobType: 'quoted'
+  };
+
+  assert.equal(milestoneTarget(job), 2800);
+  assert.equal(milestoneAmount(job, job.milestones[0]), 1400);
+  assert.equal(milestonePercent(job, { pct: 50 }), 50);
+
+  const result = calcJob(job, { employee, settings: { feeRate: 0, txnFee: 0 }, debtPayments: [] });
+  assert.equal(result.collectedGross, 1400);
+  assert.equal(result.pendingGross, 1885);
+  assert.equal(result.contractTotal, 3285);
+  assert.equal(result.outstanding, 1885);
 });
 
 test('holds employee pay while preserving owner-side financial calculations', () => {

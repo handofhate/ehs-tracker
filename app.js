@@ -608,6 +608,9 @@ function _isCollectedBillingItem(item, status = null) {
 function _milestoneBasis(job) {
   return V2_FINANCIAL.milestoneBasis(job);
 }
+function _milestoneTarget(job) {
+  return V2_FINANCIAL.milestoneTarget(job);
+}
 function _milestoneAmount(job, milestone) {
   return V2_FINANCIAL.milestoneAmount(job, milestone);
 }
@@ -4922,9 +4925,7 @@ function _unifiedMilestoneBasis() {
 }
 
 function _unifiedMilestoneTarget() {
-  return _roundMoney(readUnifiedLines()
-    .filter(line => line.type === 'fixed' && !line.unifiedAddition)
-    .reduce((sum, line) => sum + Number(line.amount || 0), 0));
+  return _milestoneTarget({ createdVia:'unified-v2', unifiedLines:readUnifiedLines() });
 }
 
 function setUnifiedMilestoneBasis(mode) {
@@ -4937,7 +4938,7 @@ function setUnifiedMilestoneBasis(mode) {
   const paymentMode = document.getElementById('uj_paymentMode')?.value || 'single';
   const hint = document.getElementById('uj_paymentHint');
   if (hint && paymentMode === 'custom') {
-    hint.textContent = basis === 'amount' ? 'Dollar milestones must add up to the fixed quote.' : 'Percent milestones must add up to 100%.';
+    hint.textContent = basis === 'amount' ? 'Dollar milestones must add up to the base client charge.' : 'Percent milestones must add up to 100%.';
   }
   document.querySelectorAll('#uj_milestoneList [id^="uj_mlpct_"]').forEach(el => {
     el.placeholder = basis === 'amount' ? '$0.00' : '0';
@@ -5008,7 +5009,7 @@ function setUnifiedPaymentMode(mode, editMilestones = null) {
   const basis = _unifiedMilestoneBasis();
   hint.textContent = mode === 'default'
     ? 'Using the saved milestone template.'
-    : basis === 'amount' ? 'Dollar milestones must add up to the fixed quote.' : 'Percent milestones must add up to 100%.';
+    : basis === 'amount' ? 'Dollar milestones must add up to the base client charge.' : 'Percent milestones must add up to 100%.';
   if (Array.isArray(editMilestones)) editMilestones.forEach(m => addUnifiedMilestoneField(m.label, basis === 'amount' ? m.amount : m.pct, m, basis));
   else if (mode === 'default') {
     const defaultBasis = state.settings.defaultMilestoneBasis === 'amount' ? 'amount' : 'percent';
